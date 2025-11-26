@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 import { useAppStore } from '../../contexts/StoreProvider';
 import { ColorPicker } from './ColorPicker';
 import { FileType } from '../../types';
@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ShareModal } from '../Sharing/ShareModal';
 import { useSharedCanvasStore } from '../../store/sharedCanvasStore';
 import { toast } from '../../utils/toast';
+import { JellyZoomSlider } from './JellyZoomSlider';
 
 interface ToolbarProps {
   isSharedMode?: boolean;
@@ -26,17 +27,37 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
   const deleteFile = useAppStore((state) => state.deleteFile);
   const clearCanvas = useAppStore((state) => state.clearCanvas);
   const viewport = useAppStore((state) => state.viewport);
+  const setViewport = useAppStore((state) => state.setViewport);
   const updateNote = useAppStore((state) => state.updateNote);
   const addImage = useAppStore((state) => state.addImage);
   const addFile = useAppStore((state) => state.addFile);
   const images = useAppStore((state) => state.images);
   const files = useAppStore((state) => state.files);
-  
+  const isDarkMode = useAppStore((state) => state.isDarkMode);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedNote = notes.find(n => n.id === selectedNoteId);
   const [storageUsage, setStorageUsage] = useState(0);
   const [showShareModal, setShowShareModal] = useState(false);
   const { participants } = useSharedCanvasStore();
+
+  // Handle zoom change from jelly slider
+  const handleZoomChange = useCallback((newScale: number) => {
+    // Zoom to center of screen
+    const centerX = window.innerWidth / 2;
+    const centerY = window.innerHeight / 2;
+
+    // Calculate the point in world coordinates that should stay fixed
+    const worldX = (centerX - viewport.x) / viewport.scale;
+    const worldY = (centerY - viewport.y) / viewport.scale;
+
+    // Calculate new viewport position to keep center fixed
+    setViewport({
+      scale: newScale,
+      x: centerX - worldX * newScale,
+      y: centerY - worldY * newScale,
+    });
+  }, [viewport, setViewport]);
   
   // ✅ FIX: Monitor storage usage only when dependencies change
   // No need for setInterval since we already have dependencies tracking changes
@@ -168,8 +189,8 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
   };
 
   return (
-    <div className="fixed right-6 bottom-24 glass rounded-full px-3 py-6 shadow-lg">
-      <div className="flex flex-col items-center gap-4">
+    <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 glass rounded-full px-4 py-2 shadow-lg">
+      <div className="flex items-center gap-3">
         <input
           ref={fileInputRef}
           type="file"
@@ -178,10 +199,35 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
           onChange={handleFileUpload}
           className="hidden"
         />
-        
+
+        {/* Jelly Zoom Slider - focused on zoom out */}
+        <div className="relative">
+          <JellyZoomSlider
+            value={viewport.scale}
+            onChange={handleZoomChange}
+            minZoom={0.05}
+            maxZoom={2}
+            width={80}
+            height={48}
+            jellyColor={isDarkMode ? [1.0, 0.55, 0.25] : [1.0, 0.45, 0.075]}
+            className="cursor-grab active:cursor-grabbing"
+          />
+          <div
+            className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[10px] font-mono font-bold pointer-events-none select-none"
+            style={{
+              color: isDarkMode ? 'rgb(255, 140, 64)' : 'rgb(255, 115, 19)',
+              textShadow: '0 1px 2px rgba(0,0,0,0.3)',
+            }}
+          >
+            {Math.round(viewport.scale * 100)}%
+          </div>
+        </div>
+
+        <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
+
         <button
           onClick={() => fileInputRef.current?.click()}
-          className="glass-button rounded-full p-3 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200"
+          className="glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200"
           title="파일 추가"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -191,23 +237,21 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
 
         {user && (
           <>
-            <div className="w-6 h-px bg-gray-300" />
-            
             <button
               onClick={() => setShowShareModal(true)}
-              className="glass-button rounded-full p-3 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200"
+              className="glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200"
               title="공유하기"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m9.032 4.026a3 3 0 10-5.464 0m5.464 0a3 3 0 10-5.464 0M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </button>
-            
+
             {/* Show participants button in shared mode */}
             {isSharedMode && Object.keys(participants).length > 1 && (
               <button
                 onClick={onToggleCollaborators}
-                className={`glass-button rounded-full p-3 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200 ${
+                className={`glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-gray-700 dark:text-gray-200 ${
                   showCollaborators ? 'bg-blue-500 bg-opacity-20' : ''
                 }`}
                 title={showCollaborators ? "참여자 목록 숨기기" : "참여자 목록 보기"}
@@ -225,27 +269,27 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
           </>
         )}
 
-        <div className="text-sm text-gray-600">
-          {Math.round(viewport.scale * 100)}%
-          {storageUsage > 50 && (
-            <span className={`ml-2 ${storageUsage > 80 ? 'text-red-500' : 'text-orange-500'}`}>
-              | 저장공간 {storageUsage}%
-            </span>
-          )}
-        </div>
+        {storageUsage > 50 && (
+          <>
+            <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
+            <div className={`text-xs ${storageUsage > 80 ? 'text-red-500' : 'text-orange-500'}`}>
+              {storageUsage}%
+            </div>
+          </>
+        )}
 
         {selectedNote && (
           <>
-            <div className="w-6 h-px bg-gray-300" />
-            
+            <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
+
             <ColorPicker
               currentColor={selectedNote.color}
               onColorChange={(color) => selectedNoteId && updateNote(selectedNoteId, { color })}
             />
-            
+
             <button
               onClick={handleDelete}
-              className="glass-button rounded-full p-3 hover:scale-105 transition-transform text-red-600 dark:text-red-400"
+              className="glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-red-600 dark:text-red-400"
               title="메모 삭제"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -254,14 +298,14 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
             </button>
           </>
         )}
-        
-        {(selectedImageId || selectedFileId) && (
+
+        {(selectedImageId || selectedFileId) && !selectedNote && (
           <>
-            <div className="w-6 h-px bg-gray-300" />
-            
+            <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
+
             <button
               onClick={handleDelete}
-              className="glass-button rounded-full p-3 hover:scale-105 transition-transform text-red-600 dark:text-red-400"
+              className="glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-red-600 dark:text-red-400"
               title="삭제"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -273,15 +317,15 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
 
         {notes.length > 0 && (
           <>
-            <div className="w-6 h-px bg-gray-300" />
-            
+            <div className="h-6 w-px bg-gray-300 dark:bg-gray-600" />
+
             <button
               onClick={() => {
                 if (confirm('모든 메모를 삭제하시겠습니까?')) {
                   clearCanvas();
                 }
               }}
-              className="glass-button rounded-full p-3 hover:scale-105 transition-transform text-red-500"
+              className="glass-button rounded-full p-2.5 hover:scale-105 transition-transform text-red-500"
               title="모두 지우기"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -294,11 +338,12 @@ export const Toolbar = ({ isSharedMode, showCollaborators, onToggleCollaborators
 
       {/* Share Modal */}
       {showShareModal && (
-        <ShareModal 
-          isOpen={showShareModal} 
-          onClose={() => setShowShareModal(false)} 
+        <ShareModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
         />
       )}
+
     </div>
   );
 };

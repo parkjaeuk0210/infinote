@@ -1,0 +1,1 @@
+export { JellyZoomSlider } from './JellyZoomSlider';
